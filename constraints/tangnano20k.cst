@@ -1,0 +1,7 @@
+// 27 MHz oscillator, U3 OUT -> R10 -> PIN04_SYS_CLK
+IO_LOC  "clk" 4;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// LED0, active low: +3V3 -> LED -> 510R -> pin 15
+IO_LOC  "led" 15;
+IO_PORT "led" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
