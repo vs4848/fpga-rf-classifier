@@ -1,5 +1,9 @@
 import math
 
+PERFECT = {"gain": 1.0, "skew": 0, "dc_i": 0, "dc_q": 0, "cfo_hz": 0}
+
+PERFECT["gain"]  #ideal vals
+
 def phase_step_degrees(cfo_hz, sample_rate_hz):
     return (cfo_hz / sample_rate_hz) * 360
 def phase_at_sample(n, cfo_hz, sample_rate_hz, start_degrees=0):
@@ -58,6 +62,20 @@ def rotate(i, q, degrees):
     new_q = i*math.sin(angle) + q*math.cos(angle)
     return new_i, new_q
 
+def transmit(symbols, samples_per_symbol, sample_rate_hz, radio):
+    """Return I and Q lists for one radio, flaws included."""
+    i_values = []
+    q_values = []
+    for n in range(len(symbols) * samples_per_symbol):
+        direction = data_phase(n, symbols, samples_per_symbol)
+        i, q = rotate(1, 0, direction)     # perfect QPSK point
+        i, q = add_iq_imbalance(i, q, radio["gain"], radio["skew"])                         # IQ imbalance
+        i, q = add_dc_offset(i, q, radio["dc_i"], radio["dc_q"])                         # DC offset
+        spin = phase_at_sample(n, radio["cfo_hz"], sample_rate_hz)
+        i, q = rotate(i, q, spin)                         # turn the point by spin
+        i_values.append(i)
+        q_values.append(q)
+    return i_values, q_values
 
 if __name__ == "__main__":
     i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
@@ -75,3 +93,6 @@ if __name__ == "__main__":
 
     print(rotate(1, 0, 90))
     print(rotate(0, 1, 90))
+
+    i_p, q_p = transmit(data, 4, 1_000_000, PERFECT)
+    print(len(i_p), i_p[0], q_p[0], i_p[5], q_p[5])
