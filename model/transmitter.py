@@ -40,7 +40,25 @@ def generate_qpsk(symbols, samples_per_symbol, cfo_hz, sample_rate_hz):
         q_values.append(q)
     return i_values, q_values
 
-#plot
+def add_dc_offset(i, q, dc_i, dc_q):
+    """Shift one IQ sample by a constant amount."""
+    return i + dc_i, q+dc_q
+
+def add_iq_imbalance(i, q, gain, skew_degrees):
+    """Apply a gain error on I, and leak some of I into Q."""
+    skew = math.radians(skew_degrees)          # skew_degrees converted to radians
+    new_i = i*gain         # I, made stronger by gain
+    new_q = q * math.cos(skew) + i * math.sin(skew)
+    return new_i, new_q
+
+def rotate(i, q, degrees):
+    """Turn one IQ sample counterclockwise by an angle in degrees."""
+    angle = math.radians(degrees)
+    new_i = i * math.cos(angle) - q*math.sin(angle)
+    new_q = i*math.sin(angle) + q*math.cos(angle)
+    return new_i, new_q
+
+
 if __name__ == "__main__":
     i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
     print(len(i_a), i_a[0], i_a[500])
@@ -52,3 +70,8 @@ if __name__ == "__main__":
 
     i_d, q_d = generate_qpsk(data, 4, 0, 1_000_000)  # no offset
     print(len(i_d), i_d[0], q_d[0], i_d[5], q_d[5])
+
+    print(add_dc_offset(0.7, 0.7, 0.1, -0.05))
+
+    print(rotate(1, 0, 90))
+    print(rotate(0, 1, 90))
