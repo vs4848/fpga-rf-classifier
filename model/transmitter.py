@@ -12,7 +12,16 @@ def iq_at_sample(n, cfo_hz, sample_rate_hz, start_degrees=0):
     angle = math.radians(phase)
     return math.cos(angle), math.sin(angle)
 
+def generate_signal(num_samples, cfo_hz, sample_rate_hz, start_degrees=0):
+    """Return two lists, all the I values and all the Q values."""
+    i_values = []
+    q_values = []
+    for n in range(num_samples):
+        i, q = iq_at_sample(n, cfo_hz, sample_rate_hz, start_degrees)
+        i_values.append(i)
+        q_values.append(q)
+    return i_values, q_values
 
-print(iq_at_sample(0, 1000, 1_000_000))    # radio A, sample 0
-print(iq_at_sample(250, 1000, 1_000_000))  # radio A, sample 250    
 
+i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
+print(len(i_a), i_a[0], i_a[500])
