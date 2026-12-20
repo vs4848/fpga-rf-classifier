@@ -90,6 +90,17 @@ def sigma_from_snr(snr_db):
     noise_power = 1/math.pow(10, snr_db/10)
     return math.sqrt(noise_power/2)
 
+def receive(i_values, q_values, snr_db):
+    """Return noisy copies of the I and Q lists."""
+    sigma = sigma_from_snr(snr_db)                        # from snr_db
+    noisy_i = []
+    noisy_q = []
+    for n in range(len(i_values)):               # once per sample
+        i, q = add_noise(i_values[n], q_values[n], sigma)
+        noisy_i.append(i)
+        noisy_q.append(q)
+    return noisy_i, noisy_q
+
 if __name__ == "__main__":
     i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
     print(len(i_a), i_a[0], i_a[500])
@@ -116,3 +127,6 @@ if __name__ == "__main__":
 
     print(sigma_from_snr(20))   # about 0.0707
     print(sigma_from_snr(0))    # about 0.707
+
+    i_r, q_r = receive(i_p, q_p, 20)
+    print(len(i_r), i_r[0], q_r[0])
