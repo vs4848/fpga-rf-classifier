@@ -1,4 +1,6 @@
 import math
+import random
+
 
 PERFECT = {"gain": 1.0, "skew": 0, "dc_i": 0, "dc_q": 0, "cfo_hz": 0}
 
@@ -77,6 +79,12 @@ def transmit(symbols, samples_per_symbol, sample_rate_hz, radio):
         q_values.append(q)
     return i_values, q_values
 
+def add_noise(i, q, sigma):
+    """Add random noise to one IQ sample."""
+    noisy_i = random.gauss(i, sigma)
+    noisy_q = random.gauss(q, sigma)
+    return noisy_i, noisy_q
+
 if __name__ == "__main__":
     i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
     print(len(i_a), i_a[0], i_a[500])
@@ -96,3 +104,7 @@ if __name__ == "__main__":
 
     i_p, q_p = transmit(data, 4, 1_000_000, PERFECT)
     print(len(i_p), i_p[0], q_p[0], i_p[5], q_p[5])
+
+    print(add_noise(0.7, 0.7, 0))      # no noise
+    print(add_noise(0.7, 0.7, 0.05))   # a little noise
+    print(add_noise(0.7, 0.7, 0.05))   # same inputs again
