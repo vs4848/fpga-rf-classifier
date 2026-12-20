@@ -85,6 +85,11 @@ def add_noise(i, q, sigma):
     noisy_q = random.gauss(q, sigma)
     return noisy_i, noisy_q
 
+def sigma_from_snr(snr_db):
+    """Return the noise sigma for a given SNR in dB (signal power 1)."""
+    noise_power = 1/math.pow(10, snr_db/10)
+    return math.sqrt(noise_power/2)
+
 if __name__ == "__main__":
     i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
     print(len(i_a), i_a[0], i_a[500])
@@ -108,3 +113,6 @@ if __name__ == "__main__":
     print(add_noise(0.7, 0.7, 0))      # no noise
     print(add_noise(0.7, 0.7, 0.05))   # a little noise
     print(add_noise(0.7, 0.7, 0.05))   # same inputs again
+
+    print(sigma_from_snr(20))   # about 0.0707
+    print(sigma_from_snr(0))    # about 0.707
