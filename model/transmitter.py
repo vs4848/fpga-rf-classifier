@@ -3,7 +3,7 @@ import math
 def phase_step_degrees(cfo_hz, sample_rate_hz):
     return (cfo_hz / sample_rate_hz) * 360
 def phase_at_sample(n, cfo_hz, sample_rate_hz, start_degrees=0):
-    """Return the total phase in degrees at sample n."""
+    #Return the total phase in degrees at sample n.
     phase = start_degrees + n * phase_step_degrees(cfo_hz, sample_rate_hz)
     return phase
 def iq_at_sample(n, cfo_hz, sample_rate_hz, start_degrees=0):
@@ -22,6 +22,17 @@ def generate_signal(num_samples, cfo_hz, sample_rate_hz, start_degrees=0):
         q_values.append(q)
     return i_values, q_values
 
+def data_phase(n, symbols, samples_per_symbol):
+    """Return the QPSK direction in degrees at sample n."""
+    position = n//samples_per_symbol                # which spot in the list sample n falls in
+    symbol = symbols[position]
+    return 45 + 90*(symbol)                    # turn symbol 0-3 into 45, 135, 225 or 315
+#plot
+if __name__ == "__main__":
+    i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
+    print(len(i_a), i_a[0], i_a[500])
 
-i_a, q_a = generate_signal(1000, 1000, 1_000_000)  # radio A
-print(len(i_a), i_a[0], i_a[500])
+    data = [0, 2, 1, 3]
+    print(data_phase(0, data, 4))
+    print(data_phase(5, data, 4))
+    print(data_phase(11, data, 4))
