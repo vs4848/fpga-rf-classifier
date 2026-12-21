@@ -69,6 +69,30 @@ def measure_dc_offset(i_values, q_values):
     dc_q = sum(center_q) / 4
     return dc_i, dc_q
 
+CFO_SCALE = 2000      # typical spread of cfo_hz across the radios
+DC_SCALE = 0.03       # typical spread of dc_i and dc_q across the radios
+
+def pick_radio(cfo, dc_i, dc_q):
+    """Return the name of the radio whose flaws are closest to what was measured."""
+    best_name = None
+    best_distance = None
+    for radio in RADIOS:
+        d_cfo = abs(cfo - radio["cfo_hz"]) / CFO_SCALE   # CFO difference, scaled
+        d_i = abs(dc_i - radio["dc_i"]) / DC_SCALE    # dc_i difference, scaled
+        d_q = abs(dc_q - radio["dc_q"]) / DC_SCALE    # dc_q difference, scaled
+        distance = d_cfo + d_i + d_q                                # total of the three
+        if best_distance is None or distance<best_distance:              
+            best_distance = distance
+            best_name = radio["name"]
+    return best_name
+
+def classify(i_values, q_values, sample_rate_hz):
+    """Measure the three flaws in a received signal and return the closest radio's name."""
+    cfo = estimate_cfo_qpsk(i_values, q_values, 8, sample_rate_hz)
+    fixed_i, fixed_q = remove_cfo(i_values, q_values, cfo, sample_rate_hz)
+    dc_i, dc_q = measure_dc_offset(fixed_i, fixed_q)
+    return pick_radio(cfo, dc_i, dc_q)
+
 if __name__ == "__main__":
     print(estimate_cfo(20, 92, 100, 1_000_000))  # radio C
     print(estimate_cfo(0, 90, 250, 1_000_000))   # radio A
@@ -98,3 +122,12 @@ if __name__ == "__main__":
         fixed_i, fixed_q = remove_cfo(i, q, cfo, 1_000_000)
         dc_i, dc_q = measure_dc_offset(fixed_i, fixed_q)
         print(radio["name"], "true:", radio["dc_i"], radio["dc_q"], " measured:", round(dc_i, 3), round(dc_q, 3))
+    # pick_radio test: 20 tries per radio at 30 dB, new random data each try
+    for radio in RADIOS:
+        correct = 0
+        for trial in range(20):
+            symbols = [random.randrange(4) for _ in range(300)]
+            i, q = receive(*transmit(symbols, 8, 1_000_000, radio), 30)
+            if classify(i, q, 1_000_000) == radio["name"]:
+                correct = correct + 1
+        print(radio["name"], "correct:", correct, "out of 20")
