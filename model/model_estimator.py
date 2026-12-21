@@ -1,6 +1,6 @@
 import math
 import random
-from transmitter import transmit, receive
+from transmitter import transmit, receive, rotate, phase_at_sample
 from model_radios import RADIOS
 
 def wrap_degrees(change):
@@ -32,6 +32,17 @@ def estimate_cfo_qpsk(i_values, q_values, gap, sample_rate_hz):
     average = total / count
     return average/4                     # undo the times 4
 
+def remove_cfo(i_values, q_values, cfo_hz, sample_rate_hz):
+    """Return the I and Q lists with the CFO spin undone."""
+    fixed_i = []
+    fixed_q = []
+    for n in range(len(i_values)):
+        spin = phase_at_sample(n, cfo_hz, sample_rate_hz, start_degrees=0)          # how far the CFO has turned sample n, in degrees
+        i, q = rotate(i_values[n], q_values[n], -spin)          # turn sample n back by that much
+        fixed_i.append(i)
+        fixed_q.append(q)
+    return fixed_i, fixed_q
+
 if __name__ == "__main__":
     print(estimate_cfo(20, 92, 100, 1_000_000))  # radio C
     print(estimate_cfo(0, 90, 250, 1_000_000))   # radio A
@@ -47,3 +58,9 @@ if __name__ == "__main__":
     for radio in RADIOS:
         i, q = receive(*transmit(symbols, 8, 1_000_000, radio), 30)
         print(radio["name"], radio["cfo_hz"], estimate_cfo_qpsk(i, q, 8, 1_000_000))
+
+    # remove_cfo test: radio C, the same symbol four times, no noise
+    i, q = transmit([0, 0, 0, 0], 8, 1_000_000, RADIOS[2])
+    fixed_i, fixed_q = remove_cfo(i, q, -3900, 1_000_000)
+    print("before:", round(i[0], 3), round(q[0], 3), "|", round(i[31], 3), round(q[31], 3))
+    print("after: ", round(fixed_i[0], 3), round(fixed_q[0], 3), "|", round(fixed_i[31], 3), round(fixed_q[31], 3))
