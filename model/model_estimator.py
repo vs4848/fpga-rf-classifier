@@ -43,6 +43,32 @@ def remove_cfo(i_values, q_values, cfo_hz, sample_rate_hz):
         fixed_q.append(q)
     return fixed_i, fixed_q
 
+def measure_dc_offset(i_values, q_values):
+    """Return dc_i and dc_q: the center of the 4 QPSK dots, each dot counted once."""
+    cluster_i = [[], [], [], []]      # I values for dot 0, 1, 2, 3
+    cluster_q = [[], [], [], []]      # Q values for dot 0, 1, 2, 3
+    for n in range(len(i_values)):
+        i = i_values[n]
+        q = q_values[n]
+        if i >= 0 and q >= 0:
+            k = 0                     # 45 degrees
+        elif q>0 and i<0:
+            k = 1                     # 135 degrees
+        elif q<0 and i<0:
+            k = 2                     # 225 degrees
+        else:
+            k = 3                     # 315 degrees
+        cluster_i[k].append(i)
+        cluster_q[k].append(q)
+    center_i = []
+    center_q = []
+    for k in range(4):
+        center_i.append(sum(cluster_i[k])/len(cluster_i[k]))          # average of the I values in dot k
+        center_q.append(sum(cluster_q[k]) / len(cluster_q[k]))
+    dc_i = sum(center_i)/4                        # average of the 4 dot centers
+    dc_q = sum(center_q) / 4
+    return dc_i, dc_q
+
 if __name__ == "__main__":
     print(estimate_cfo(20, 92, 100, 1_000_000))  # radio C
     print(estimate_cfo(0, 90, 250, 1_000_000))   # radio A
@@ -64,3 +90,11 @@ if __name__ == "__main__":
     fixed_i, fixed_q = remove_cfo(i, q, -3900, 1_000_000)
     print("before:", round(i[0], 3), round(q[0], 3), "|", round(i[31], 3), round(q[31], 3))
     print("after: ", round(fixed_i[0], 3), round(fixed_q[0], 3), "|", round(fixed_i[31], 3), round(fixed_q[31], 3))
+
+    # measure_dc_offset test: estimate CFO, undo it, then find the center. 30 dB SNR.
+    for radio in RADIOS:
+        i, q = receive(*transmit(symbols, 8, 1_000_000, radio), 30)
+        cfo = estimate_cfo_qpsk(i, q, 8, 1_000_000)
+        fixed_i, fixed_q = remove_cfo(i, q, cfo, 1_000_000)
+        dc_i, dc_q = measure_dc_offset(fixed_i, fixed_q)
+        print(radio["name"], "true:", radio["dc_i"], radio["dc_q"], " measured:", round(dc_i, 3), round(dc_q, 3))
