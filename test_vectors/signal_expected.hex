@@ -1,0 +1,6 @@
+// step(32 bit) dc_i dc_q radio(0=A), one line per radio A to E
+0041d3e8 014a ff49 0000
+00758a38 00cc fd4f 0001
+ff0085b0 02a0 fe36 0002
+009051f0 fd4c ff93 0003
+0075c0a0 00d8 0312 0004
