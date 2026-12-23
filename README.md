@@ -2,7 +2,7 @@
 
 This repository holds my Verilog design that works out which radio sent a signal, using the small hardware flaws that make each transmitter different. It targets the Sipeed Tang Nano 20K, a low-cost FPGA board, and is checked against a Python model I wrote first.
 
-**Status (December 2026):** all four classifier stages work in simulation and match the Python model exactly. Connecting them and testing on the board are next.
+**Status (December 2026):** the full classifier works in simulation, from UART bytes in to an answer out, and matches the Python model exactly. Testing on the board is next.
 
 ![Classifier accuracy vs signal quality](results/fixed_vs_float.png)
 
@@ -39,10 +39,11 @@ There are five simulated radios. Two of them share the same frequency offset on 
 | Stage 2: undo the rotation | ✅ | ✅ | ❌ |
 | Stage 3: measure the DC offset | ✅ | ✅ | ❌ |
 | Stage 4: pick the closest radio | ✅ | ✅ | ❌ |
-| Full classifier, samples in over UART | ❌ | ❌ | ❌ |
+| Full classifier, samples in over UART | ✅ | ✅ | ❌ |
 
 ## Design notes
 
+- **Record, then play back.** Stage 2 needs the CFO before it can fix the first sample, but stage 1 needs about 2,000 samples to measure it. So the chip saves all 2,400 samples in block memory while stage 1 runs, then plays them back.
 - **No divider.** The number of samples averaged and the angle units were chosen so every divide becomes a bit shift or cancels out.
 - **Few multipliers.** CORDIC finds angles and rotates samples using only shifts and adds. All four stages together use 2 of the chip's 48 multipliers.
 - **18-bit CORDIC registers.** CORDIC makes values grow by about 1.65 times. With 16-bit registers the values overflow, and 207 of 511 test angles come out wrong.
@@ -62,10 +63,23 @@ The Python model writes out test inputs and the exact answers it expects. Each V
 | `tb_cfo_remove` | All 12,000 corrected samples against Python |
 | `tb_measure_dc` | The DC offset of all five radios against Python |
 | `tb_pick_radio` | 513 picks against Python, including the most extreme inputs |
+| `tb_top` | The full chip: all five signals in over UART, answers out over UART, and recovery from a half-sent signal |
 
 ## Resource use
 
-Yosys synthesis estimates for the Tang Nano 20K, before place and route. The chip has 20,736 LUTs, 15,552 registers and 48 multipliers.
+Full chip after place and route with nextpnr:
+
+| Resource | Used | Available |
+|---|---:|---:|
+| LUTs | 2,065 | 20,736 |
+| ALUs | 796 | 15,552 |
+| Registers | 653 | 15,552 |
+| Block memories | 5 | 46 |
+| Multipliers | 2 | 48 |
+
+Estimated top clock speed is 74 MHz, and the board runs at 27 MHz. In simulation, the answer is ready about 38,400 ticks (1.4 ms) after the last sample arrives.
+
+Main modules, from Yosys synthesis before place and route:
 
 | Module | Logic (LUT + ALU) | Registers | Multipliers |
 |---|---:|---:|---:|
@@ -115,7 +129,6 @@ cd model && python3 export_vectors.py
 
 ## Next steps
 
-1. Connect all four stages.
-2. Run it on the board, sending samples over UART.
-3. Measure the time per classification on the chip and compare it with Python.
-4. Answer "unknown" when no stored radio is a close match.
+1. Run it on the board, sending samples over UART.
+2. Measure the time per classification on the chip and compare it with Python.
+3. Answer "unknown" when no stored radio is a close match.
