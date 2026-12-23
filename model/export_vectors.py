@@ -62,12 +62,15 @@ if __name__ == "__main__":
         i, q = receive(*transmit(symbols, 8, SAMPLE_RATE_HZ, radio), 20)
         i_fixed, q_fixed = quantize(i), quantize(q)
         step = estimate_step(i_fixed, q_fixed)
-        dc_i, dc_q = measure_dc(*remove_step(i_fixed, q_fixed, step))
+        i_still, q_still = remove_step(i_fixed, q_fixed, step)
+        dc_i, dc_q = measure_dc(i_still, q_still)
         picked = classify_fixed(i, q, SAMPLE_RATE_HZ)
         assert picked == radio["name"], f"radio {radio['name']} classified as {picked}"
         name = radio["name"]
         write(f"signal_{name}.hex", "i q",
               [[to_hex(a), to_hex(b)] for a, b in zip(i_fixed, q_fixed)])
+        write(f"still_{name}.hex", "i q after undoing the spin",
+              [[to_hex(a), to_hex(b)] for a, b in zip(i_still, q_still)])
         expected.append([to_hex(step, 32), to_hex(dc_i), to_hex(dc_q),
                          to_hex(ord(name) - ord("A"))])
     write("signal_expected.hex", "step(32 bit) dc_i dc_q radio(0=A), one line per radio A to E", expected)
