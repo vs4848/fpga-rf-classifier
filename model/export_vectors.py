@@ -10,7 +10,8 @@ from transmitter import transmit, receive
 from model_radios import RADIOS
 from model_CORDIC import cordic_angle, cordic_rotate
 from model_classifier_fixed import (quantize, estimate_step, remove_step,
-                                    measure_dc, classify_fixed)
+                                    measure_dc, classify_fixed,
+                                    radio_constants, pick)
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test_vectors")
 SAMPLE_RATE_HZ = 1_000_000
@@ -74,3 +75,16 @@ if __name__ == "__main__":
         expected.append([to_hex(step, 32), to_hex(dc_i), to_hex(dc_q),
                          to_hex(ord(name) - ord("A"))])
     write("signal_expected.hex", "step(32 bit) dc_i dc_q radio(0=A), one line per radio A to E", expected)
+
+    # Mystery radios for the last stage: some near a known radio, some anywhere at all.
+    constants = radio_constants(SAMPLE_RATE_HZ)
+    mysteries = [c[1:] for c in constants]
+    for _ in range(500):
+        _, step, dc_i, dc_q = random.choice(constants)
+        mysteries.append((step + random.randint(-9_000_000, 9_000_000),
+                          dc_i + random.randint(-900, 900), dc_q + random.randint(-900, 900)))
+    limits = [-(1 << 31), (1 << 31) - 1], [-32768, 32767], [-32768, 32767]
+    mysteries += [(a, b, c) for a in limits[0] for b in limits[1] for c in limits[2]]
+    write("pick_radio.hex", "step(32 bit) dc_i dc_q radio(0=A)",
+          [[to_hex(s, 32), to_hex(i), to_hex(q), to_hex(ord(pick(s, i, q, constants)) - ord("A"))]
+           for s, i, q in mysteries])

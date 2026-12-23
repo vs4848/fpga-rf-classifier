@@ -2,7 +2,7 @@
 
 This repository holds my Verilog design that works out which radio sent a signal, using the small hardware flaws that make each transmitter different. It targets the Sipeed Tang Nano 20K, a low-cost FPGA board, and is checked against a Python model I wrote first.
 
-**Status (December 2026):** three of the four classifier stages work in simulation and match the Python model exactly. The last stage and testing on the board are next.
+**Status (December 2026):** all four classifier stages work in simulation and match the Python model exactly. Connecting them and testing on the board are next.
 
 ![Classifier accuracy vs signal quality](results/fixed_vs_float.png)
 
@@ -38,13 +38,13 @@ There are five simulated radios. Two of them share the same frequency offset on 
 | Stage 1: measure the CFO | ✅ | ✅ | ❌ |
 | Stage 2: undo the rotation | ✅ | ✅ | ❌ |
 | Stage 3: measure the DC offset | ✅ | ✅ | ❌ |
-| Stage 4: pick the closest radio | ❌ | ❌ | ❌ |
+| Stage 4: pick the closest radio | ✅ | ✅ | ❌ |
 | Full classifier, samples in over UART | ❌ | ❌ | ❌ |
 
 ## Design notes
 
 - **No divider.** The number of samples averaged and the angle units were chosen so every divide becomes a bit shift or cancels out.
-- **Few multipliers.** CORDIC finds angles and rotates samples using only shifts and adds. Stages 1 to 3 use 2 of the chip's 48 multipliers.
+- **Few multipliers.** CORDIC finds angles and rotates samples using only shifts and adds. All four stages together use 2 of the chip's 48 multipliers.
 - **18-bit CORDIC registers.** CORDIC makes values grow by about 1.65 times. With 16-bit registers the values overflow, and 207 of 511 test angles come out wrong.
 - **Safe input.** The incoming UART line passes through two registers before use, because it can change at any point in the clock cycle.
 
@@ -61,6 +61,7 @@ The Python model writes out test inputs and the exact answers it expects. Each V
 | `tb_cfo_estimate` | The CFO of all five radios against Python |
 | `tb_cfo_remove` | All 12,000 corrected samples against Python |
 | `tb_measure_dc` | The DC offset of all five radios against Python |
+| `tb_pick_radio` | 513 picks against Python, including the most extreme inputs |
 
 ## Resource use
 
@@ -71,6 +72,7 @@ Yosys synthesis estimates for the Tang Nano 20K, before place and route. The chi
 | `cfo_estimate` (includes one CORDIC) | 587 | 211 | 0 |
 | `cfo_remove` (includes one CORDIC) | 599 | 122 | 2 |
 | `measure_dc` | 142 | 88 | 0 |
+| `pick_radio` | 500 | 28 | 0 |
 | `uart_rx` | 48 | 23 | 0 |
 | `uart_tx` | 29 | 21 | 0 |
 
@@ -113,7 +115,7 @@ cd model && python3 export_vectors.py
 
 ## Next steps
 
-1. Finish stage 4 and connect all four stages.
+1. Connect all four stages.
 2. Run it on the board, sending samples over UART.
 3. Measure the time per classification on the chip and compare it with Python.
 4. Answer "unknown" when no stored radio is a close match.
