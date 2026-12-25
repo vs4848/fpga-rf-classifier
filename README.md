@@ -25,7 +25,21 @@ flowchart LR
     D --> E[4. Pick the<br/>closest radio]
 ```
 
-There are five simulated radios. Two of them share the same frequency offset on purpose, so CFO alone can't tell them apart.
+The design knows 30 simulated radios, and the `NUM_RADIOS` setting picks how many of them it compares with (5 by default). Two of the first five share the same frequency offset on purpose, so CFO alone can't tell them apart. The other 25 have random flaws and are the first 25 I drew, with none picked by hand.
+
+## Results with 5, 15 and 30 radios
+
+![Accuracy with 5, 15 and 30 radios](results/accuracy_vs_radios.png)
+
+*Accuracy of the whole-number Python model, with 300 signals per point.*
+
+| Known radios | 12 dB | 13 dB | 15 dB | 17 dB | 20 dB |
+|---|---:|---:|---:|---:|---:|
+| 5 | 72.7% | 94.7% | 100% | 100% | 100% |
+| 15 | 48.3% | 67.0% | 98.3% | 99.7% | 100% |
+| 30 | 40.3% | 62.3% | 94.0% | 99.7% | 99.7% |
+
+With more radios, some are nearly alike, so the signal has to be cleaner to tell them apart. Checking a radio takes one clock tick, so going from 5 to 30 adds 25 ticks, or about 1 microsecond.
 
 ## Progress
 
@@ -62,20 +76,27 @@ The Python model writes out test inputs and the exact answers it expects. Each V
 | `tb_cfo_estimate` | The CFO of all five radios against Python |
 | `tb_cfo_remove` | All 12,000 corrected samples against Python |
 | `tb_measure_dc` | The DC offset of all five radios against Python |
-| `tb_pick_radio` | 513 picks against Python, including the most extreme inputs |
+| `tb_pick_radio` | 1,574 picks against Python with 5, 15 and 30 known radios, including the most extreme inputs |
 | `tb_top` | The full chip: all five signals in over UART, answers out over UART, and recovery from a half-sent signal |
 
 ### On the board
 
 I sent simulated signals from my laptop to the Tang Nano 20K with `host/classify.py`:
 
-| Test | Radios named correctly | Answers identical to Python |
-|---|---:|---:|
-| The five saved test signals | 5 of 5 | 5 of 5 |
-| 30 new random signals at 20 dB | 30 of 30 | 30 of 30 |
-| 25 new random signals at 11 dB | 16 of 25 | 25 of 25 |
+| Known radios | Test | Radios named correctly | Answers identical to Python |
+|---:|---|---:|---:|
+| 5 | The five saved test signals | 5 of 5 | 5 of 5 |
+| 5 | 30 random signals at 20 dB | 30 of 30 | 30 of 30 |
+| 5 | 30 random signals at 15 dB | 30 of 30 | 30 of 30 |
+| 5 | 25 random signals at 11 dB | 16 of 25 | 25 of 25 |
+| 15 | 30 random signals at 20 dB | 30 of 30 | 30 of 30 |
+| 15 | 30 random signals at 15 dB | 30 of 30 | 30 of 30 |
+| 30 | 30 random signals at 20 dB | 30 of 30 | 30 of 30 |
+| 30 | 30 random signals at 15 dB | 30 of 30 | 30 of 30 |
 
-The misses at 11 dB come from the method, not the hardware: the Python model makes the same ones. The chip also ignored a signal cut off halfway and answered the next one correctly. Each signal takes about 0.85 s, almost all of it spent sending samples over UART.
+These runs are small, so the Python results above are the better measure of accuracy. What the board runs show is that the chip gives the same answers as Python, including its mistakes: the misses at 11 dB are the same ones the model makes. An earlier 15-radio build got 43 of 45 at 15 dB, again with every answer matching.
+
+The chip also ignored a signal cut off halfway and answered the next one correctly. Each signal takes about 0.85 s, almost all of it spent sending samples over UART.
 
 ## Resource use
 
@@ -83,13 +104,13 @@ Full chip after place and route with nextpnr:
 
 | Resource | Used | Available |
 |---|---:|---:|
-| LUTs | 2,065 | 20,736 |
-| ALUs | 796 | 15,552 |
-| Registers | 653 | 15,552 |
+| LUTs | 2,136 | 20,736 |
+| ALUs | 804 | 15,552 |
+| Registers | 657 | 15,552 |
 | Block memories | 5 | 46 |
 | Multipliers | 2 | 48 |
 
-Estimated top clock speed is 74 MHz, and the board runs at 27 MHz. In simulation, the answer is ready about 38,400 ticks (1.4 ms) after the last sample arrives.
+These numbers are the same for 5, 15 and 30 radios, because the chip always stores all 30. Estimated top clock speed is about 72 MHz, and the board runs at 27 MHz. In simulation, the answer is ready about 38,400 ticks (1.4 ms) after the last sample arrives.
 
 Main modules, from Yosys synthesis before place and route:
 
@@ -98,7 +119,7 @@ Main modules, from Yosys synthesis before place and route:
 | `cfo_estimate` (includes one CORDIC) | 587 | 211 | 0 |
 | `cfo_remove` (includes one CORDIC) | 599 | 122 | 2 |
 | `measure_dc` | 142 | 88 | 0 |
-| `pick_radio` | 500 | 28 | 0 |
+| `pick_radio` | 564 | 32 | 0 |
 | `uart_rx` | 48 | 23 | 0 |
 | `uart_tx` | 29 | 21 | 0 |
 
@@ -139,11 +160,14 @@ gowin_pack -d GW2A-18C -o build/top.fs build/top_pnr.json
 openFPGALoader -b tangnano20k build/top.fs
 ```
 
+To build for 15 or 30 radios, add `chparam -set NUM_RADIOS 30 top;` after `read_verilog rtl/*.v;` in the first command.
+
 Send signals to the board:
 
 ```bash
 python3 host/classify.py
 python3 host/classify.py --random 30 --snr 20
+python3 host/classify.py --random 30 --snr 20 --radios 30    # if the chip was built for 30
 ```
 
 Rebuild the test vectors from the Python model:
@@ -156,7 +180,7 @@ cd model && python3 export_vectors.py
 
 - All signals are simulated. The design runs on a real FPGA but hasn't been tested on real radios.
 - The simulated radios also have IQ imbalance, but the classifier doesn't use it yet.
-- Below about 13 dB, the CFO measurement becomes unreliable and accuracy drops quickly. With a perfect CFO value, the model still picked all 100 test signals correctly at 10 dB, so this is the part to improve.
+- With 5 radios, accuracy drops quickly below about 13 dB, because the CFO measurement becomes unreliable. With a perfect CFO value, the model still picked all 100 test signals correctly at 10 dB, so this is the part to improve.
 
 ## Next steps
 

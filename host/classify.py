@@ -2,6 +2,8 @@
 
     python3 host/classify.py                       the five saved test signals
     python3 host/classify.py --random 50 --snr 20  50 new signals, checked against the Python model
+
+If the chip was built for 15 or 30 radios, add --radios 15 or --radios 30.
 """
 import argparse
 import glob
@@ -68,14 +70,15 @@ def saved_signals():
         yield letter, i, q, (chr(65 + radio), step, dc_i, dc_q)
 
 
-def random_signals(count, snr_db, seed):
+def random_signals(count, snr_db, seed, num_radios):
     from transmitter import transmit, receive
-    from model_radios import RADIOS
+    from model_radios import ALL_RADIOS
     from model_classifier_fixed import quantize, estimate_step, remove_step, measure_dc, pick, radio_constants
     random.seed(seed)
-    constants = radio_constants(SAMPLE_RATE_HZ)
-    for _ in range(count):
-        radio = random.choice(RADIOS)
+    radios = ALL_RADIOS[:num_radios]
+    constants = radio_constants(SAMPLE_RATE_HZ, radios=radios)
+    for n in range(count):
+        radio = radios[n % num_radios]          # take turns, so every radio gets tested
         symbols = [random.randrange(4) for _ in range(SAMPLES // 8)]
         i, q = receive(*transmit(symbols, 8, SAMPLE_RATE_HZ, radio), snr_db)
         i, q = quantize(i), quantize(q)
@@ -89,6 +92,8 @@ def main():
     parser.add_argument("--port", help="serial port (found automatically if left out)")
     parser.add_argument("--random", type=int, default=0, metavar="N", help="send N new signals")
     parser.add_argument("--snr", type=float, default=20, help="signal quality in dB for --random")
+    parser.add_argument("--radios", type=int, default=5, choices=range(1, 31), metavar="N",
+                        help="how many radios the chip was built for (default 5)")
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
 
@@ -97,7 +102,7 @@ def main():
         sys.exit("No board found. Is it plugged in?")
     port = open_port(args.port or found[-1])    # the board shows up twice; the second one is the UART
 
-    signals = random_signals(args.random, args.snr, args.seed) if args.random else saved_signals()
+    signals = random_signals(args.random, args.snr, args.seed, args.radios) if args.random else saved_signals()
     total = right = matches = 0
     for sent, i, q, expected in signals:
         *answer, seconds = ask_chip(port, i, q)

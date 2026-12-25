@@ -1,7 +1,9 @@
 // The whole classifier: 2400 samples in, one radio out.
 // Records the samples while stage 1 measures the spin, then plays them back
 // through stages 2 and 3, then stage 4 picks the radio.
-module classifier (
+module classifier #(
+    parameter NUM_RADIOS = 5
+) (
     input  wire               clk,
     input  wire               restart,   // 1 for one tick: forget a half-received signal
     input  wire signed [15:0] i_in,
@@ -9,7 +11,7 @@ module classifier (
     input  wire               valid,     // 1 = there is a sample for us
     output wire               ready,     // 1 = we can take it
     output wire               partial,   // 1 = part of a signal has arrived
-    output wire        [2:0]  radio,     // 0 = A, 1 = B, ... 4 = E
+    output wire        [4:0]  radio,     // 0 = A, 1 = B, ...
     output wire signed [31:0] step,      // measured spin
     output wire signed [15:0] dc_i,      // measured shift
     output wire signed [15:0] dc_q,
@@ -50,7 +52,7 @@ module classifier (
                        .valid(still_valid), .dc_i(dc_i), .dc_q(dc_q));
 
     // Stage 4: pick the closest radio.
-    pick_radio stage4 (.clk(clk), .start(state == PICK), .step(step), .dc_i(dc_i), .dc_q(dc_q),
+    pick_radio #(.NUM_RADIOS(NUM_RADIOS)) stage4 (.clk(clk), .start(state == PICK), .step(step), .dc_i(dc_i), .dc_q(dc_q),
                        .best_radio(radio), .best_distance(), .done(done));
 
     assign ready   = (state == RECORD) && estimate_ready && !restart;

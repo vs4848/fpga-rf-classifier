@@ -54,10 +54,10 @@ def measure_dc(i_values, q_values):
     return sum(sum_i) >> (DOT_BITS + 2), sum(sum_q) >> (DOT_BITS + 2)
 
 
-def radio_constants(sample_rate_hz, gain=INPUT_GAIN):
+def radio_constants(sample_rate_hz, gain=INPUT_GAIN, radios=RADIOS):
     """Each radio's flaws in chip units. On the FPGA these are stored constants."""
     return [(r["name"], round(r["cfo_hz"] * 2**32 / sample_rate_hz),
-             to_fixed(r["dc_i"] * gain), to_fixed(r["dc_q"] * gain)) for r in RADIOS]
+             to_fixed(r["dc_i"] * gain), to_fixed(r["dc_q"] * gain)) for r in radios]
 
 
 def pick(step, dc_i, dc_q, constants):
