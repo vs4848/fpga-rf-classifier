@@ -2,7 +2,7 @@
 
 This repository holds my Verilog design that works out which radio sent a signal, using the small hardware flaws that make each transmitter different. It targets the Sipeed Tang Nano 20K, a low-cost FPGA board, and is checked against a Python model I wrote first.
 
-**Status (December 2026):** the full classifier works in simulation, from UART bytes in to an answer out, and matches the Python model exactly. Testing on the board is next.
+**Status (December 2026):** the full classifier runs on the board. It takes signals in over UART, and its answers match the Python model exactly.
 
 ![Classifier accuracy vs signal quality](results/fixed_vs_float.png)
 
@@ -33,13 +33,13 @@ There are five simulated radios. Two of them share the same frequency offset on 
 |---|:---:|:---:|:---:|
 | Python model, decimals | ✅ | ✅ | n/a |
 | Python model, 16-bit whole numbers | ✅ | ✅ | n/a |
-| UART transmitter and receiver | ✅ | ✅ | ❌ |
-| CORDIC (angle and rotate) | ✅ | ✅ | ❌ |
-| Stage 1: measure the CFO | ✅ | ✅ | ❌ |
-| Stage 2: undo the rotation | ✅ | ✅ | ❌ |
-| Stage 3: measure the DC offset | ✅ | ✅ | ❌ |
-| Stage 4: pick the closest radio | ✅ | ✅ | ❌ |
-| Full classifier, samples in over UART | ✅ | ✅ | ❌ |
+| UART transmitter and receiver | ✅ | ✅ | ✅ |
+| CORDIC (angle and rotate) | ✅ | ✅ | ✅ |
+| Stage 1: measure the CFO | ✅ | ✅ | ✅ |
+| Stage 2: undo the rotation | ✅ | ✅ | ✅ |
+| Stage 3: measure the DC offset | ✅ | ✅ | ✅ |
+| Stage 4: pick the closest radio | ✅ | ✅ | ✅ |
+| Full classifier, samples in over UART | ✅ | ✅ | ✅ |
 
 ## Design notes
 
@@ -64,6 +64,18 @@ The Python model writes out test inputs and the exact answers it expects. Each V
 | `tb_measure_dc` | The DC offset of all five radios against Python |
 | `tb_pick_radio` | 513 picks against Python, including the most extreme inputs |
 | `tb_top` | The full chip: all five signals in over UART, answers out over UART, and recovery from a half-sent signal |
+
+### On the board
+
+I sent simulated signals from my laptop to the Tang Nano 20K with `host/classify.py`:
+
+| Test | Radios named correctly | Answers identical to Python |
+|---|---:|---:|
+| The five saved test signals | 5 of 5 | 5 of 5 |
+| 30 new random signals at 20 dB | 30 of 30 | 30 of 30 |
+| 25 new random signals at 11 dB | 16 of 25 | 25 of 25 |
+
+The misses at 11 dB come from the method, not the hardware: the Python model makes the same ones. The chip also ignored a signal cut off halfway and answered the next one correctly. Each signal takes about 0.85 s, almost all of it spent sending samples over UART.
 
 ## Resource use
 
@@ -100,6 +112,7 @@ Main modules, from Yosys synthesis before place and route:
 | `test_vectors/` | Inputs and expected answers written by the Python model |
 | `results/` | Accuracy plots |
 | `constraints/` | Pin assignments for the Tang Nano 20K |
+| `host/` | Python program that sends signals to the board and checks the answers |
 
 ## Running it
 
@@ -115,6 +128,24 @@ for t in tb/tb_*.v; do
 done
 ```
 
+Build the design and load it onto the board. This needs Yosys, nextpnr, Apicula and openFPGALoader, which all come in the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build):
+
+```bash
+yosys -p "read_verilog rtl/*.v; synth_gowin -top top -family gw2a -json build/top.json"
+nextpnr-himbaechel --json build/top.json --write build/top_pnr.json \
+    --device GW2AR-LV18QN88C8/I7 --vopt family=GW2A-18C \
+    --vopt cst=constraints/tangnano20k.cst --freq 27
+gowin_pack -d GW2A-18C -o build/top.fs build/top_pnr.json
+openFPGALoader -b tangnano20k build/top.fs
+```
+
+Send signals to the board:
+
+```bash
+python3 host/classify.py
+python3 host/classify.py --random 30 --snr 20
+```
+
 Rebuild the test vectors from the Python model:
 
 ```bash
@@ -123,12 +154,11 @@ cd model && python3 export_vectors.py
 
 ## Limits
 
-- All signals are simulated. The design hasn't been tested on real radios.
+- All signals are simulated. The design runs on a real FPGA but hasn't been tested on real radios.
 - The simulated radios also have IQ imbalance, but the classifier doesn't use it yet.
 - Below about 13 dB, the CFO measurement becomes unreliable and accuracy drops quickly. With a perfect CFO value, the model still picked all 100 test signals correctly at 10 dB, so this is the part to improve.
 
 ## Next steps
 
-1. Run it on the board, sending samples over UART.
-2. Measure the time per classification on the chip and compare it with Python.
-3. Answer "unknown" when no stored radio is a close match.
+1. Measure the time per classification on the chip and compare it with Python.
+2. Answer "unknown" when no stored radio is a close match.
